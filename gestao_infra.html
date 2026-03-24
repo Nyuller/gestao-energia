@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Gestão Energia Sites</title>
+
+<style>
+body{font-family:Arial;background:#f4f4f4;margin:0;}
+header{background:#6a0dad;color:white;padding:15px;text-align:center;font-size:22px;}
+
+.container{max-width:1100px;margin:auto;padding:20px;}
+
+.card{
+background:white;
+padding:15px;
+margin-bottom:20px;
+border-radius:8px;
+box-shadow:0 2px 5px rgba(0,0,0,0.1);
+}
+
+.gabinete{
+border:1px solid #ccc;
+padding:10px;
+margin-bottom:10px;
+border-radius:6px;
+}
+
+.banco{
+display:grid;
+grid-template-columns:repeat(4,1fr);
+gap:5px;
+margin-bottom:5px;
+}
+
+input,button,textarea{
+padding:6px;
+border:1px solid #ccc;
+border-radius:5px;
+}
+
+button{cursor:pointer;}
+
+.resultado{
+margin-top:5px;
+font-weight:bold;
+color:#4b0082;
+}
+
+table{
+width:100%;
+border-collapse:collapse;
+}
+
+th,td{
+border:1px solid #ddd;
+padding:8px;
+text-align:center;
+}
+
+th{
+background:#4b0082;
+color:white;
+}
+
+.edit-btn, .del-btn{
+cursor:pointer;
+padding:4px 8px;
+border-radius:4px;
+color:white;
+margin:2px;
+}
+
+.edit-btn{background:orange;}
+.del-btn{background:red;}
+
+.site-info small{
+display:block;
+color:#666;
+}
+</style>
+</head>
+
+<body>
+
+<header>Gestão Energia Sites</header>
+
+<div class="container">
+
+<div class="card">
+<h3>Cadastrar Site</h3>
+
+<form id="form">
+
+<input id="site" placeholder="Nome do Site" required>
+
+<label>Data da Vistoria</label>
+<input type="date" id="vistoria">
+
+<input type="hidden" id="editIndex">
+
+<div id="gabinetes"></div>
+
+<button type="submit">Salvar Site</button>
+
+</form>
+</div>
+
+<div class="card">
+
+<h3>Dashboard</h3>
+
+<table>
+
+<thead>
+<tr>
+<th>Site</th>
+<th>Gab1 (h)</th>
+<th>Gab2 (h)</th>
+<th>Gab3 (h)</th>
+<th>Ações</th>
+</tr>
+</thead>
+
+<tbody id="tabela"></tbody>
+
+</table>
+
+</div>
+
+</div>
+
+<script>
+
+const DoD = 0.8
+
+let dados = JSON.parse(localStorage.getItem("sites")) || []
+
+const form = document.getElementById("form")
+
+function corAutonomia(valor){
+valor = parseFloat(valor)
+if(valor < 1) return "red"
+if(valor < 2) return "orange"
+return "green"
+}
+
+function criarGabinetes(){
+
+let div = document.getElementById("gabinetes")
+div.innerHTML=""
+
+for(let i=1;i<=3;i++){
+
+let g = document.createElement("div")
+g.className="gabinete"
+
+g.innerHTML=`
+
+<h4>Gabinete ${i}</h4>
+
+<input class="consumo" placeholder="Consumo (Ah)">
+
+<div class="bancos"></div>
+
+<button type="button" onclick="addBanco(this)">Adicionar Banco</button>
+
+<textarea class="obs" placeholder="Observações do gabinete" style="width:100%;margin-top:8px;"></textarea>
+
+<div class="resultado">
+Capacidade: <span class="cap">0</span> Ah |
+Autonomia: <span class="auto">0</span> h
+</div>`
+
+div.appendChild(g)
+
+}
+
+}
+
+function addBanco(btn){
+
+let bancoDiv = btn.closest(".gabinete").querySelector(".bancos")
+
+let banco = document.createElement("div")
+banco.className="banco"
+
+banco.innerHTML=`
+
+<input class="qtd" placeholder="Qtd">
+<input class="ah" placeholder="Ah">
+<input class="modelo" placeholder="Modelo">
+<input type="date" class="data">`
+
+bancoDiv.appendChild(banco)
+
+banco.querySelectorAll("input").forEach(i=>{
+i.addEventListener("input", calcular)
+})
+
+}
+
+function calcular(){
+
+document.querySelectorAll(".gabinete").forEach(g=>{
+
+let consumo = parseFloat(g.querySelector(".consumo").value) || 0
+let total = 0
+
+g.querySelectorAll(".banco").forEach(b=>{
+
+let qtd = parseFloat(b.querySelector(".qtd").value) || 0
+let ah = parseFloat(b.querySelector(".ah").value) || 0
+
+total += qtd * ah
+
+})
+
+let auto = consumo>0 ? ((total*DoD)/consumo).toFixed(2) : 0
+
+let capSpan = g.querySelector(".cap")
+let autoSpan = g.querySelector(".auto")
+
+capSpan.innerText = total
+autoSpan.innerText = auto
+
+autoSpan.style.color = corAutonomia(auto)
+
+})
+
+}
+
+form.addEventListener("submit",function(e){
+
+e.preventDefault()
+
+let site = document.getElementById("site").value
+let vistoria = document.getElementById("vistoria").value
+let editIndex = document.getElementById("editIndex").value
+
+let gabinetes=[]
+
+document.querySelectorAll(".gabinete").forEach(g=>{
+
+let consumo = g.querySelector(".consumo").value
+let obs = g.querySelector(".obs").value
+
+let bancos=[]
+
+g.querySelectorAll(".banco").forEach(b=>{
+
+bancos.push({
+qtd:b.querySelector(".qtd").value,
+ah:b.querySelector(".ah").value,
+modelo:b.querySelector(".modelo").value,
+data:b.querySelector(".data").value
+})
+
+})
+
+let auto = g.querySelector(".auto").innerText
+
+gabinetes.push({consumo,bancos,auto,obs})
+
+})
+
+const registro = {site,vistoria,gabinetes}
+
+if(editIndex !== ""){
+dados[editIndex] = registro
+document.getElementById("editIndex").value = ""
+}else{
+dados.push(registro)
+}
+
+localStorage.setItem("sites",JSON.stringify(dados))
+
+form.reset()
+criarGabinetes()
+render()
+
+})
+
+function render(){
+
+let tabela = document.getElementById("tabela")
+tabela.innerHTML=""
+
+dados.forEach((s,i)=>{
+
+let linha="<tr>"
+
+linha+=`<td class="site-info">${s.site}<small>Vistoria: ${s.vistoria || "-"}</small></td>`
+
+s.gabinetes.forEach(g=>{
+let cor = corAutonomia(g.auto)
+
+linha+=`<td style="color:${cor};font-weight:bold" title="${g.obs || ''}">
+${g.auto}
+</td>`
+})
+
+linha+=`<td>
+<span class="edit-btn" onclick="editar(${i})">Editar</span>
+<span class="del-btn" onclick="excluir(${i})">Excluir</span>
+</td>`
+
+linha+="</tr>"
+
+tabela.innerHTML+=linha
+
+})
+
+}
+
+function editar(i){
+
+let s = dados[i]
+
+document.getElementById("site").value = s.site
+document.getElementById("vistoria").value = s.vistoria || ""
+document.getElementById("editIndex").value = i
+
+criarGabinetes()
+
+setTimeout(()=>{
+
+s.gabinetes.forEach((g,gIndex)=>{
+
+let gab = document.querySelectorAll(".gabinete")[gIndex]
+
+gab.querySelector(".consumo").value = g.consumo
+gab.querySelector(".obs").value = g.obs || ""
+
+g.bancos.forEach(banco=>{
+
+addBanco({closest:()=>gab})
+
+let b = gab.querySelectorAll(".banco:last-child")[0]
+
+b.querySelector(".qtd").value = banco.qtd
+b.querySelector(".ah").value = banco.ah
+b.querySelector(".modelo").value = banco.modelo
+b.querySelector(".data").value = banco.data
+
+})
+
+})
+
+calcular()
+
+},50)
+
+}
+
+function excluir(i){
+
+if(confirm("Deseja realmente excluir este site?")){
+
+dados.splice(i,1)
+localStorage.setItem("sites",JSON.stringify(dados))
+render()
+
+}
+
+}
+
+criarGabinetes()
+render()
+
+document.addEventListener("input",calcular)
+
+</script>
+
+</body>
+</html>
